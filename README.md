@@ -5,10 +5,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/leouofa/octo-work/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" alt="MIT License" /></a>
+  <a href="https://github.com/octopus-harness/octo-work/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" alt="MIT License" /></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/rust-2021_edition-orange.svg?style=flat-square" alt="Rust 2021" /></a>
   <a href="https://github.com/ratatui-org/ratatui"><img src="https://img.shields.io/badge/TUI-Ratatui_0.28-purple.svg?style=flat-square" alt="Ratatui" /></a>
-  <a href="https://github.com/leouofa/octo-work/actions"><img src="https://img.shields.io/badge/tests-12_passed-brightgreen.svg?style=flat-square" alt="Tests" /></a>
+  <a href="https://github.com/octopus-harness/octo-work/actions"><img src="https://img.shields.io/badge/tests-12_passed-brightgreen.svg?style=flat-square" alt="Tests" /></a>
   <img src="https://img.shields.io/badge/platform-macOS_%7C_Linux_%7C_Windows-lightgrey.svg?style=flat-square" alt="Platform Support" />
   <img src="https://img.shields.io/badge/startup-<5ms-green.svg?style=flat-square" alt="Startup Latency" />
 </p>
@@ -93,10 +93,39 @@ Equipped with both a deterministic **CLI interface** (ideal for agent automation
 
 ### 1. Installation
 
-#### From Source (via Cargo)
+#### Installation on macOS
+
+##### Quick Install (One-Liner)
+Download the pre-compiled macOS (Apple Silicon arm64) release binary directly into `~/.local/bin/work` and make it executable:
+
 ```bash
-git clone https://github.com/leouofa/octo-work.git
+mkdir -p ~/.local/bin && \
+curl -fsSL https://github.com/octopus-harness/octo-work/releases/download/v1.0.3/work -o ~/.local/bin/work && \
+chmod +x ~/.local/bin/work
+```
+
+##### PATH Setup
+Ensure `~/.local/bin` is in your `$PATH`. If needed, add it to your shell configuration (`~/.zshrc` or `~/.bashrc`):
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+##### macOS Gatekeeper Note
+If macOS blocks execution of an unnotarized binary downloaded via curl, clear the quarantine attribute:
+
+```bash
+xattr -d com.apple.quarantine ~/.local/bin/work
+```
+
+#### Building from Source (via Cargo)
+Alternatively, you can build and install directly from source:
+
+```bash
+git clone https://github.com/octopus-harness/octo-work.git
 cd octo-work
+cargo build --release
+# To install work and octo-work into ~/.cargo/bin:
 cargo install --path .
 ```
 > Installs both `work` (primary command) and `octo-work` (binary alias) directly into `~/.cargo/bin`.
