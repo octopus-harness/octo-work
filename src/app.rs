@@ -628,6 +628,25 @@ impl App {
                     self.copy_to_clipboard(&p, "Copied workspace path to clipboard.");
                 }
             }
+            KeyCode::Char('o') => {
+                if let Some(ws) = self.selected_workspace() {
+                    let path = ws.path.clone();
+                    let opener = if cfg!(target_os = "macos") {
+                        "open"
+                    } else if cfg!(target_os = "windows") {
+                        "explorer"
+                    } else {
+                        "xdg-open"
+                    };
+                    match std::process::Command::new(opener).arg(&path).spawn() {
+                        Ok(_) => self.set_status(
+                            format!("Opened {} in Finder.", path.display()),
+                            false,
+                        ),
+                        Err(e) => self.set_status(format!("Failed to open: {}", e), true),
+                    }
+                }
+            }
             _ => {}
         }
     }
