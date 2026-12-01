@@ -84,9 +84,7 @@ impl TextInput {
             return;
         }
         let mut pos = self.cursor.min(chars.len());
-        if pos > 0 {
-            pos -= 1;
-        }
+        pos = pos.saturating_sub(1);
         while pos > 0 && chars[pos].is_whitespace() {
             pos -= 1;
         }
