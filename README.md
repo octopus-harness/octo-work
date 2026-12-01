@@ -100,7 +100,7 @@ Download the pre-compiled macOS (Apple Silicon arm64) release binary directly in
 
 ```bash
 mkdir -p ~/.local/bin && \
-curl -fsSL https://github.com/octopus-harness/octo-work/releases/download/v1.0.3/work -o ~/.local/bin/work && \
+curl -fsSL https://github.com/octopus-harness/octo-work/releases/download/v1.1.0/work -o ~/.local/bin/work && \
 chmod +x ~/.local/bin/work
 ```
 
