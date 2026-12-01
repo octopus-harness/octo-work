@@ -41,12 +41,6 @@ fn render_text_input(input: &TextInput, accent: Color) -> Vec<Span<'static>> {
     } else {
         spans.push(Span::styled("█", Style::default().fg(accent)));
     }
-    if input.normal_mode {
-        spans.push(Span::styled(
-            " [NORMAL]",
-            Style::default().fg(super::FG_MUTED),
-        ));
-    }
     spans
 }
 

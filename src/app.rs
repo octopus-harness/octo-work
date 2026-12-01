@@ -55,6 +55,47 @@ impl TextInput {
         }
     }
 
+    pub fn move_word_forward(&mut self) {
+        let chars: Vec<char> = self.value.chars().collect();
+        let len = chars.len();
+        if self.cursor >= len {
+            return;
+        }
+        let mut pos = self.cursor;
+        if chars[pos].is_whitespace() {
+            while pos < len && chars[pos].is_whitespace() {
+                pos += 1;
+            }
+        } else {
+            while pos < len && !chars[pos].is_whitespace() {
+                pos += 1;
+            }
+            while pos < len && chars[pos].is_whitespace() {
+                pos += 1;
+            }
+        }
+        self.cursor = pos.min(len.saturating_sub(1));
+    }
+
+    pub fn move_word_backward(&mut self) {
+        let chars: Vec<char> = self.value.chars().collect();
+        if self.cursor == 0 || chars.is_empty() {
+            self.cursor = 0;
+            return;
+        }
+        let mut pos = self.cursor.min(chars.len());
+        if pos > 0 {
+            pos -= 1;
+        }
+        while pos > 0 && chars[pos].is_whitespace() {
+            pos -= 1;
+        }
+        while pos > 0 && !chars[pos - 1].is_whitespace() {
+            pos -= 1;
+        }
+        self.cursor = pos;
+    }
+
     pub fn insert_char(&mut self, c: char) {
         let idx = self.byte_index(self.cursor);
         self.value.insert(idx, c);
@@ -137,8 +178,14 @@ impl TextInput {
                     self.normal_mode = false;
                     self.move_right();
                 }
+                KeyCode::Char('A') => {
+                    self.normal_mode = false;
+                    self.cursor = self.char_len();
+                }
                 KeyCode::Char('h') | KeyCode::Left => self.move_left(),
                 KeyCode::Char('l') | KeyCode::Right => self.move_right(),
+                KeyCode::Char('w') => self.move_word_forward(),
+                KeyCode::Char('b') => self.move_word_backward(),
                 KeyCode::Char('0') => self.cursor = 0,
                 KeyCode::Char('$') => {
                     self.cursor = self.char_len().saturating_sub(1);
@@ -1057,6 +1104,12 @@ mod tests {
         input.handle_key(KeyCode::Char('0'));
         assert_eq!(input.cursor, 0);
 
+        // Word forward 'w' and backward 'b'
+        input.handle_key(KeyCode::Char('w'));
+        assert_eq!(input.cursor, 4);
+        input.handle_key(KeyCode::Char('b'));
+        assert_eq!(input.cursor, 0);
+
         // Replace 'f' with 'b' using 'rb'
         input.handle_key(KeyCode::Char('r'));
         input.handle_key(KeyCode::Char('b'));
@@ -1075,7 +1128,14 @@ mod tests {
         input.handle_key(KeyCode::Char('D'));
         assert_eq!(input.value, "bar ");
 
-        // Esc in normal mode signals modal close
+        // 'A' enters insert mode at end of line
+        input.handle_key(KeyCode::Char('0'));
+        input.handle_key(KeyCode::Char('A'));
+        assert!(!input.normal_mode);
+        assert_eq!(input.cursor, input.char_len());
+
+        // Re-enter normal mode, Esc in normal mode signals modal close
+        assert!(!input.handle_key(KeyCode::Esc));
         assert!(input.handle_key(KeyCode::Esc));
     }
 }
