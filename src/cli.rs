@@ -117,14 +117,15 @@ pub fn run_cli(cli: Cli, config: Config) -> Result<()> {
             println!("  Created {}", config.workspace_dir.display());
             println!("  Created {}", config.archive_dir.display());
 
-            if workspace::is_git_repo(&config.root_dir) && is_interactive_terminal() {
-                if prompt_confirm("Add workspace/ and archive/ to .gitignore? [Y/n]: ", true)? {
-                    let added = workspace::add_to_gitignore(&config.root_dir, &["workspace/", "archive/"])?;
-                    if !added.is_empty() {
-                        println!("  Added to .gitignore: {}", added.join(", "));
-                    } else {
-                        println!("  Patterns already present in .gitignore");
-                    }
+            if workspace::is_git_repo(&config.root_dir)
+                && is_interactive_terminal()
+                && prompt_confirm("Add workspace/ and archive/ to .gitignore? [Y/n]: ", true)?
+            {
+                let added = workspace::add_to_gitignore(&config.root_dir, &["workspace/", "archive/"])?;
+                if !added.is_empty() {
+                    println!("  Added to .gitignore: {}", added.join(", "));
+                } else {
+                    println!("  Patterns already present in .gitignore");
                 }
             }
             Ok(())
