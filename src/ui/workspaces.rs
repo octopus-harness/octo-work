@@ -12,24 +12,29 @@ use ratatui::{
 pub fn render(f: &mut Frame, app: &App, area: Rect) {
     let is_focused = app.focused_pane == Pane::Workspaces;
     let border_color = if is_focused {
-        Color::Yellow
+        super::ACCENT_BLUE
     } else {
-        Color::DarkGray
+        super::FG_MUTED
+    };
+    let border_type = if is_focused {
+        BorderType::Thick
+    } else {
+        BorderType::Plain
     };
 
     let title_style = if is_focused {
         Style::default()
-            .fg(Color::Yellow)
+            .fg(super::ACCENT_BLUE)
             .add_modifier(Modifier::BOLD)
     } else {
-        Style::default().fg(Color::Gray)
+        Style::default().fg(super::FG_MUTED)
     };
 
     let block_title = format!(" [1] Workspaces ({}) ", app.scope);
 
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
+        .border_type(border_type)
         .border_style(Style::default().fg(border_color))
         .title(Span::styled(block_title, title_style));
 

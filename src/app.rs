@@ -12,39 +12,266 @@ pub enum Pane {
     Preview,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TextInput {
+    pub value: String,
+    pub cursor: usize,
+    pub normal_mode: bool,
+    pub pending_op: Option<char>,
+}
+
+impl TextInput {
+    pub fn new(initial: impl Into<String>) -> Self {
+        let value = initial.into();
+        let cursor = value.chars().count();
+        Self {
+            value,
+            cursor,
+            normal_mode: false,
+            pending_op: None,
+        }
+    }
+
+    pub fn char_len(&self) -> usize {
+        self.value.chars().count()
+    }
+
+    fn byte_index(&self, char_idx: usize) -> usize {
+        self.value
+            .char_indices()
+            .nth(char_idx)
+            .map(|(idx, _)| idx)
+            .unwrap_or(self.value.len())
+    }
+
+    pub fn move_left(&mut self) {
+        self.cursor = self.cursor.saturating_sub(1);
+    }
+
+    pub fn move_right(&mut self) {
+        let len = self.char_len();
+        if self.cursor < len {
+            self.cursor += 1;
+        }
+    }
+
+    pub fn move_word_forward(&mut self) {
+        let chars: Vec<char> = self.value.chars().collect();
+        let len = chars.len();
+        if self.cursor >= len {
+            return;
+        }
+        let mut pos = self.cursor;
+        if chars[pos].is_whitespace() {
+            while pos < len && chars[pos].is_whitespace() {
+                pos += 1;
+            }
+        } else {
+            while pos < len && !chars[pos].is_whitespace() {
+                pos += 1;
+            }
+            while pos < len && chars[pos].is_whitespace() {
+                pos += 1;
+            }
+        }
+        self.cursor = pos.min(len.saturating_sub(1));
+    }
+
+    pub fn move_word_backward(&mut self) {
+        let chars: Vec<char> = self.value.chars().collect();
+        if self.cursor == 0 || chars.is_empty() {
+            self.cursor = 0;
+            return;
+        }
+        let mut pos = self.cursor.min(chars.len());
+        if pos > 0 {
+            pos -= 1;
+        }
+        while pos > 0 && chars[pos].is_whitespace() {
+            pos -= 1;
+        }
+        while pos > 0 && !chars[pos - 1].is_whitespace() {
+            pos -= 1;
+        }
+        self.cursor = pos;
+    }
+
+    pub fn insert_char(&mut self, c: char) {
+        let idx = self.byte_index(self.cursor);
+        self.value.insert(idx, c);
+        self.cursor += 1;
+    }
+
+    pub fn backspace(&mut self) {
+        if self.cursor > 0 {
+            let end = self.byte_index(self.cursor);
+            let start = self.byte_index(self.cursor - 1);
+            self.value.replace_range(start..end, "");
+            self.cursor -= 1;
+        }
+    }
+
+    pub fn delete_word_forward(&mut self) {
+        let chars: Vec<char> = self.value.chars().collect();
+        let len = chars.len();
+        if self.cursor >= len {
+            return;
+        }
+        let mut end = self.cursor;
+        if chars[end].is_whitespace() {
+            while end < len && chars[end].is_whitespace() {
+                end += 1;
+            }
+        } else {
+            while end < len && !chars[end].is_whitespace() {
+                end += 1;
+            }
+            while end < len && chars[end].is_whitespace() {
+                end += 1;
+            }
+        }
+        let start_byte = self.byte_index(self.cursor);
+        let end_byte = self.byte_index(end);
+        self.value.replace_range(start_byte..end_byte, "");
+    }
+
+    pub fn delete_to_end(&mut self) {
+        let start_byte = self.byte_index(self.cursor);
+        self.value.truncate(start_byte);
+        if self.normal_mode && self.cursor > 0 && self.cursor >= self.char_len() {
+            self.cursor = self.char_len().saturating_sub(1);
+        }
+    }
+
+    pub fn replace_char(&mut self, c: char) {
+        let len = self.char_len();
+        if self.cursor < len {
+            let start = self.byte_index(self.cursor);
+            let end = self.byte_index(self.cursor + 1);
+            let mut buf = [0u8; 4];
+            let s = c.encode_utf8(&mut buf);
+            self.value.replace_range(start..end, s);
+        }
+    }
+
+    /// Handles a key event for this text input.
+    /// Returns `true` if the modal should be closed (e.g. `Esc` pressed in Normal mode).
+    pub fn handle_key(&mut self, key: KeyCode) -> bool {
+        if self.normal_mode {
+            if let Some(op) = self.pending_op.take() {
+                match (op, key) {
+                    ('d', KeyCode::Char('w')) => self.delete_word_forward(),
+                    ('d', KeyCode::Char('d')) => {
+                        self.value.clear();
+                        self.cursor = 0;
+                    }
+                    ('r', KeyCode::Char(c)) => self.replace_char(c),
+                    _ => {}
+                }
+                return false;
+            }
+
+            match key {
+                KeyCode::Esc => return true,
+                KeyCode::Char('i') => self.normal_mode = false,
+                KeyCode::Char('a') => {
+                    self.normal_mode = false;
+                    self.move_right();
+                }
+                KeyCode::Char('A') => {
+                    self.normal_mode = false;
+                    self.cursor = self.char_len();
+                }
+                KeyCode::Char('h') | KeyCode::Left => self.move_left(),
+                KeyCode::Char('l') | KeyCode::Right => self.move_right(),
+                KeyCode::Char('w') => self.move_word_forward(),
+                KeyCode::Char('b') => self.move_word_backward(),
+                KeyCode::Char('0') => self.cursor = 0,
+                KeyCode::Char('$') => {
+                    self.cursor = self.char_len().saturating_sub(1);
+                }
+                KeyCode::Char('d') => self.pending_op = Some('d'),
+                KeyCode::Char('D') => self.delete_to_end(),
+                KeyCode::Char('r') => self.pending_op = Some('r'),
+                KeyCode::Char('x') => {
+                    if self.cursor < self.char_len() {
+                        let start = self.byte_index(self.cursor);
+                        let end = self.byte_index(self.cursor + 1);
+                        self.value.replace_range(start..end, "");
+                        if self.cursor > 0 && self.cursor >= self.char_len() {
+                            self.cursor = self.char_len().saturating_sub(1);
+                        }
+                    }
+                }
+                KeyCode::Backspace => self.backspace(),
+                _ => {}
+            }
+            false
+        } else {
+            match key {
+                KeyCode::Esc => {
+                    self.normal_mode = true;
+                    self.pending_op = None;
+                    if self.cursor > 0 && self.cursor >= self.char_len() {
+                        self.cursor = self.char_len().saturating_sub(1);
+                    }
+                    false
+                }
+                KeyCode::Left => {
+                    self.move_left();
+                    false
+                }
+                KeyCode::Right => {
+                    self.move_right();
+                    false
+                }
+                KeyCode::Backspace => {
+                    self.backspace();
+                    false
+                }
+                KeyCode::Char(c) => {
+                    self.insert_char(c);
+                    false
+                }
+                _ => false,
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Modal {
     AddWorkspace {
-        input: String,
+        input: TextInput,
     },
     RenameWorkspace {
         scope: Scope,
         old_name: String,
-        input: String,
+        input: TextInput,
     },
     ConfirmArchive {
         name: String,
     },
     ConfirmRestore {
         name: String,
-        target_input: String,
+        target_input: TextInput,
     },
     ConfirmDeleteWorkspace {
         scope: Scope,
         name: String,
     },
     NewFile {
-        input: String,
+        input: TextInput,
     },
     RenameFile {
         old_rel: String,
-        input: String,
+        input: TextInput,
     },
     ConfirmDeleteFile {
         rel_path: String,
     },
     Search {
-        input: String,
+        input: TextInput,
     },
     InitDirs {
         add_to_gitignore: bool,
@@ -273,7 +500,7 @@ impl App {
             }
             KeyCode::Char('/') => {
                 self.modal = Some(Modal::Search {
-                    input: self.search_query.clone().unwrap_or_default(),
+                    input: TextInput::new(self.search_query.clone().unwrap_or_default()),
                 });
                 return;
             }
@@ -357,7 +584,7 @@ impl App {
             }
             KeyCode::Char('a') | KeyCode::Char('n') => {
                 self.modal = Some(Modal::AddWorkspace {
-                    input: String::new(),
+                    input: TextInput::new(""),
                 });
             }
             KeyCode::Char('A') => {
@@ -372,7 +599,7 @@ impl App {
                                 workspace::strip_timestamp_suffix(&name).to_string();
                             self.modal = Some(Modal::ConfirmRestore {
                                 name,
-                                target_input: default_target,
+                                target_input: TextInput::new(default_target),
                             });
                         }
                     }
@@ -383,7 +610,7 @@ impl App {
                     self.modal = Some(Modal::RenameWorkspace {
                         scope: self.scope,
                         old_name: ws.name.clone(),
-                        input: ws.name.clone(),
+                        input: TextInput::new(ws.name.clone()),
                     });
                 }
             }
@@ -399,6 +626,25 @@ impl App {
                 if let Some(ws) = self.selected_workspace() {
                     let p = ws.path.display().to_string();
                     self.copy_to_clipboard(&p, "Copied workspace path to clipboard.");
+                }
+            }
+            KeyCode::Char('o') => {
+                if let Some(ws) = self.selected_workspace() {
+                    let path = ws.path.clone();
+                    let opener = if cfg!(target_os = "macos") {
+                        "open"
+                    } else if cfg!(target_os = "windows") {
+                        "explorer"
+                    } else {
+                        "xdg-open"
+                    };
+                    match std::process::Command::new(opener).arg(&path).spawn() {
+                        Ok(_) => self.set_status(
+                            format!("Opened {} in Finder.", path.display()),
+                            false,
+                        ),
+                        Err(e) => self.set_status(format!("Failed to open: {}", e), true),
+                    }
                 }
             }
             _ => {}
@@ -440,7 +686,7 @@ impl App {
             KeyCode::Char('n') | KeyCode::Char('a') => {
                 if self.selected_workspace().is_some() {
                     self.modal = Some(Modal::NewFile {
-                        input: String::new(),
+                        input: TextInput::new(""),
                     });
                 }
             }
@@ -448,7 +694,7 @@ impl App {
                 if let Some(file) = self.selected_file() {
                     self.modal = Some(Modal::RenameFile {
                         old_rel: file.rel_path.clone(),
-                        input: file.rel_path.clone(),
+                        input: TextInput::new(file.rel_path.clone()),
                     });
                 }
             }
@@ -595,33 +841,23 @@ impl App {
                 }
             },
             Modal::Search { mut input } => match key {
-                KeyCode::Esc => {
-                    // Cancel search
-                }
                 KeyCode::Enter => {
-                    if input.trim().is_empty() {
+                    if input.value.trim().is_empty() {
                         self.search_query = None;
                     } else {
-                        self.search_query = Some(input);
+                        self.search_query = Some(input.value);
                     }
                     self.apply_filter();
                 }
-                KeyCode::Backspace => {
-                    input.pop();
-                    self.modal = Some(Modal::Search { input });
-                }
-                KeyCode::Char(c) => {
-                    input.push(c);
-                    self.modal = Some(Modal::Search { input });
-                }
                 _ => {
-                    self.modal = Some(Modal::Search { input });
+                    if !input.handle_key(key) {
+                        self.modal = Some(Modal::Search { input });
+                    }
                 }
             },
             Modal::AddWorkspace { mut input } => match key {
-                KeyCode::Esc => {}
                 KeyCode::Enter => {
-                    let trimmed = input.trim();
+                    let trimmed = input.value.trim();
                     match workspace::add_workspace(&self.config, trimmed) {
                         Ok(p) => {
                             self.set_status(format!("Created {}", p.display()), false);
@@ -642,16 +878,10 @@ impl App {
                         }
                     }
                 }
-                KeyCode::Backspace => {
-                    input.pop();
-                    self.modal = Some(Modal::AddWorkspace { input });
-                }
-                KeyCode::Char(c) => {
-                    input.push(c);
-                    self.modal = Some(Modal::AddWorkspace { input });
-                }
                 _ => {
-                    self.modal = Some(Modal::AddWorkspace { input });
+                    if !input.handle_key(key) {
+                        self.modal = Some(Modal::AddWorkspace { input });
+                    }
                 }
             },
             Modal::RenameWorkspace {
@@ -659,9 +889,8 @@ impl App {
                 old_name,
                 mut input,
             } => match key {
-                KeyCode::Esc => {}
                 KeyCode::Enter => {
-                    let trimmed = input.trim();
+                    let trimmed = input.value.trim();
                     if trimmed != old_name {
                         match workspace::rename_workspace(&self.config, scope, &old_name, trimmed) {
                             Ok(dst) => {
@@ -682,28 +911,14 @@ impl App {
                         }
                     }
                 }
-                KeyCode::Backspace => {
-                    input.pop();
-                    self.modal = Some(Modal::RenameWorkspace {
-                        scope,
-                        old_name,
-                        input,
-                    });
-                }
-                KeyCode::Char(c) => {
-                    input.push(c);
-                    self.modal = Some(Modal::RenameWorkspace {
-                        scope,
-                        old_name,
-                        input,
-                    });
-                }
                 _ => {
-                    self.modal = Some(Modal::RenameWorkspace {
-                        scope,
-                        old_name,
-                        input,
-                    });
+                    if !input.handle_key(key) {
+                        self.modal = Some(Modal::RenameWorkspace {
+                            scope,
+                            old_name,
+                            input,
+                        });
+                    }
                 }
             },
             Modal::ConfirmArchive { name } => match key {
@@ -731,7 +946,7 @@ impl App {
                 mut target_input,
             } => match key {
                 KeyCode::Enter => {
-                    let trimmed = target_input.trim();
+                    let trimmed = target_input.value.trim();
                     let target = if trimmed.is_empty() {
                         None
                     } else {
@@ -762,16 +977,10 @@ impl App {
                     }
                 }
                 KeyCode::Esc => {}
-                KeyCode::Backspace => {
-                    target_input.pop();
-                    self.modal = Some(Modal::ConfirmRestore { name, target_input });
-                }
-                KeyCode::Char(c) => {
-                    target_input.push(c);
-                    self.modal = Some(Modal::ConfirmRestore { name, target_input });
-                }
                 _ => {
-                    self.modal = Some(Modal::ConfirmRestore { name, target_input });
+                    if !target_input.handle_key(key) {
+                        self.modal = Some(Modal::ConfirmRestore { name, target_input });
+                    }
                 }
             },
             Modal::ConfirmDeleteWorkspace { scope, name } => match key {
@@ -792,9 +1001,8 @@ impl App {
                 }
             },
             Modal::NewFile { mut input } => match key {
-                KeyCode::Esc => {}
                 KeyCode::Enter => {
-                    let trimmed = input.trim();
+                    let trimmed = input.value.trim();
                     if let Some(ws) = self.selected_workspace() {
                         match workspace::create_workspace_file(&ws.path, trimmed, "") {
                             Ok(path) => {
@@ -813,25 +1021,18 @@ impl App {
                         }
                     }
                 }
-                KeyCode::Backspace => {
-                    input.pop();
-                    self.modal = Some(Modal::NewFile { input });
-                }
-                KeyCode::Char(c) => {
-                    input.push(c);
-                    self.modal = Some(Modal::NewFile { input });
-                }
                 _ => {
-                    self.modal = Some(Modal::NewFile { input });
+                    if !input.handle_key(key) {
+                        self.modal = Some(Modal::NewFile { input });
+                    }
                 }
             },
             Modal::RenameFile {
                 old_rel,
                 mut input,
             } => match key {
-                KeyCode::Esc => {}
                 KeyCode::Enter => {
-                    let trimmed = input.trim();
+                    let trimmed = input.value.trim();
                     if let Some(ws) = self.selected_workspace() {
                         match workspace::rename_workspace_file(&ws.path, &old_rel, trimmed) {
                             Ok(dst) => {
@@ -850,16 +1051,10 @@ impl App {
                         }
                     }
                 }
-                KeyCode::Backspace => {
-                    input.pop();
-                    self.modal = Some(Modal::RenameFile { old_rel, input });
-                }
-                KeyCode::Char(c) => {
-                    input.push(c);
-                    self.modal = Some(Modal::RenameFile { old_rel, input });
-                }
                 _ => {
-                    self.modal = Some(Modal::RenameFile { old_rel, input });
+                    if !input.handle_key(key) {
+                        self.modal = Some(Modal::RenameFile { old_rel, input });
+                    }
                 }
             },
             Modal::ConfirmDeleteFile { rel_path } => match key {
@@ -888,5 +1083,78 @@ impl App {
         self.pending_editor = None;
         self.reload_files();
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TextInput;
+    use crossterm::event::KeyCode;
+
+    #[test]
+    fn test_text_input_cursor_navigation_and_editing() {
+        let mut input = TextInput::new("hlo");
+        assert_eq!(input.cursor, 3);
+
+        // Move left twice and insert 'e', 'l'
+        assert!(!input.handle_key(KeyCode::Left));
+        assert!(!input.handle_key(KeyCode::Left));
+        assert_eq!(input.cursor, 1);
+
+        input.handle_key(KeyCode::Char('e'));
+        input.handle_key(KeyCode::Char('l'));
+        assert_eq!(input.value, "hello");
+        assert_eq!(input.cursor, 3);
+
+        // Backspace at cursor
+        input.handle_key(KeyCode::Backspace);
+        assert_eq!(input.value, "helo");
+        assert_eq!(input.cursor, 2);
+    }
+
+    #[test]
+    fn test_text_input_vim_motions() {
+        let mut input = TextInput::new("foo bar baz");
+        // Enter normal mode
+        assert!(!input.handle_key(KeyCode::Esc));
+        assert!(input.normal_mode);
+
+        // Jump to start with '0'
+        input.handle_key(KeyCode::Char('0'));
+        assert_eq!(input.cursor, 0);
+
+        // Word forward 'w' and backward 'b'
+        input.handle_key(KeyCode::Char('w'));
+        assert_eq!(input.cursor, 4);
+        input.handle_key(KeyCode::Char('b'));
+        assert_eq!(input.cursor, 0);
+
+        // Replace 'f' with 'b' using 'rb'
+        input.handle_key(KeyCode::Char('r'));
+        input.handle_key(KeyCode::Char('b'));
+        assert_eq!(input.value, "boo bar baz");
+
+        // Delete word forward with 'dw'
+        input.handle_key(KeyCode::Char('d'));
+        input.handle_key(KeyCode::Char('w'));
+        assert_eq!(input.value, "bar baz");
+
+        // Move right to 'b' of "baz" and delete to end with 'D'
+        input.handle_key(KeyCode::Char('l'));
+        input.handle_key(KeyCode::Char('l'));
+        input.handle_key(KeyCode::Char('l'));
+        input.handle_key(KeyCode::Char('l'));
+        input.handle_key(KeyCode::Char('D'));
+        assert_eq!(input.value, "bar ");
+
+        // 'A' enters insert mode at end of line
+        input.handle_key(KeyCode::Char('0'));
+        input.handle_key(KeyCode::Char('A'));
+        assert!(!input.normal_mode);
+        assert_eq!(input.cursor, input.char_len());
+
+        // Re-enter normal mode, Esc in normal mode signals modal close
+        assert!(!input.handle_key(KeyCode::Esc));
+        assert!(input.handle_key(KeyCode::Esc));
     }
 }

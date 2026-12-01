@@ -1,4 +1,4 @@
-use crate::app::{App, Modal};
+use crate::app::{App, Modal, TextInput};
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
@@ -6,6 +6,43 @@ use ratatui::{
     widgets::{Block, BorderType, Borders, Clear, Paragraph},
     Frame,
 };
+
+fn render_text_input(input: &TextInput, accent: Color) -> Vec<Span<'static>> {
+    let chars: Vec<char> = input.value.chars().collect();
+    let cursor = input.cursor.min(chars.len());
+    let before: String = chars[..cursor].iter().collect();
+    let mut spans = Vec::new();
+    if !before.is_empty() {
+        spans.push(Span::styled(
+            before,
+            Style::default()
+                .fg(super::FG_MAIN)
+                .add_modifier(Modifier::BOLD),
+        ));
+    }
+    if cursor < chars.len() {
+        let cur_char = chars[cursor].to_string();
+        let after: String = chars[cursor + 1..].iter().collect();
+        spans.push(Span::styled(
+            cur_char,
+            Style::default()
+                .fg(super::BG_DARK)
+                .bg(accent)
+                .add_modifier(Modifier::BOLD),
+        ));
+        if !after.is_empty() {
+            spans.push(Span::styled(
+                after,
+                Style::default()
+                    .fg(super::FG_MAIN)
+                    .add_modifier(Modifier::BOLD),
+            ));
+        }
+    } else {
+        spans.push(Span::styled("█", Style::default().fg(accent)));
+    }
+    spans
+}
 
 pub fn render(f: &mut Frame, app: &App) {
     let modal = match &app.modal {
@@ -167,41 +204,36 @@ fn render_init_dirs(
     f.render_widget(Paragraph::new(lines), inner);
 }
 
-fn render_search(f: &mut Frame, input: &str) {
+fn render_search(f: &mut Frame, input: &TextInput) {
     let area = centered_rect(50, 15, f.area());
     f.render_widget(Clear, area);
 
     let block = Block::default()
         .title(" Filter Workspaces (/) ")
         .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(Color::Cyan));
+        .border_type(BorderType::Thick)
+        .border_style(Style::default().fg(super::ACCENT_BLUE))
+        .style(Style::default().bg(super::BG_DARK));
 
     let inner = block.inner(area);
     f.render_widget(block, area);
 
+    let mut filter_spans = vec![Span::styled("Filter: ", Style::default().fg(super::FG_MUTED))];
+    filter_spans.extend(render_text_input(input, super::ACCENT_YELLOW));
+
     let lines = vec![
-        Line::from(vec![
-            Span::styled("Filter: ", Style::default().fg(Color::DarkGray)),
-            Span::styled(
-                input,
-                Style::default()
-                    .fg(Color::Yellow)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::styled("█", Style::default().fg(Color::Yellow)),
-        ]),
+        Line::from(filter_spans),
         Line::from(""),
         Line::from(Span::styled(
-            "[Enter] Apply filter   [Esc] Clear & close",
-            Style::default().fg(Color::DarkGray),
+            "[Enter] Apply filter   [Esc] Normal mode / close",
+            Style::default().fg(super::FG_MUTED),
         )),
     ];
 
     f.render_widget(Paragraph::new(lines), inner);
 }
 
-fn render_add_workspace(f: &mut Frame, input: &str) {
+fn render_add_workspace(f: &mut Frame, input: &TextInput) {
     let area = centered_rect(55, 18, f.area());
     f.render_widget(Clear, area);
 
@@ -220,16 +252,11 @@ fn render_add_workspace(f: &mut Frame, input: &str) {
             Style::default().fg(Color::White),
         )),
         Line::from(""),
-        Line::from(vec![
-            Span::styled("Name: ", Style::default().fg(Color::DarkGray)),
-            Span::styled(
-                input,
-                Style::default()
-                    .fg(Color::LightGreen)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::styled("█", Style::default().fg(Color::Green)),
-        ]),
+        {
+            let mut spans = vec![Span::styled("Name: ", Style::default().fg(super::FG_MUTED))];
+            spans.extend(render_text_input(input, super::ACCENT_GREEN));
+            Line::from(spans)
+        },
         Line::from(""),
         Line::from(Span::styled(
             "[Enter] Create   [Esc] Cancel",
@@ -240,7 +267,7 @@ fn render_add_workspace(f: &mut Frame, input: &str) {
     f.render_widget(Paragraph::new(lines), inner);
 }
 
-fn render_rename_workspace(f: &mut Frame, old_name: &str, input: &str) {
+fn render_rename_workspace(f: &mut Frame, old_name: &str, input: &TextInput) {
     let area = centered_rect(55, 18, f.area());
     f.render_widget(Clear, area);
 
@@ -264,16 +291,11 @@ fn render_rename_workspace(f: &mut Frame, old_name: &str, input: &str) {
             ),
         ]),
         Line::from(""),
-        Line::from(vec![
-            Span::styled("New name: ", Style::default().fg(Color::DarkGray)),
-            Span::styled(
-                input,
-                Style::default()
-                    .fg(Color::Yellow)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::styled("█", Style::default().fg(Color::Yellow)),
-        ]),
+        {
+            let mut spans = vec![Span::styled("New name: ", Style::default().fg(super::FG_MUTED))];
+            spans.extend(render_text_input(input, super::ACCENT_YELLOW));
+            Line::from(spans)
+        },
         Line::from(""),
         Line::from(Span::styled(
             "[Enter] Rename   [Esc] Cancel",
@@ -335,7 +357,7 @@ fn render_confirm_archive(f: &mut Frame, name: &str) {
     f.render_widget(Paragraph::new(lines), inner);
 }
 
-fn render_confirm_restore(f: &mut Frame, name: &str, target_input: &str) {
+fn render_confirm_restore(f: &mut Frame, name: &str, target_input: &TextInput) {
     let area = centered_rect(55, 20, f.area());
     f.render_widget(Clear, area);
 
@@ -359,16 +381,14 @@ fn render_confirm_restore(f: &mut Frame, name: &str, target_input: &str) {
             ),
         ]),
         Line::from(""),
-        Line::from(vec![
-            Span::styled("Target name: ", Style::default().fg(Color::DarkGray)),
-            Span::styled(
-                target_input,
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::styled("█", Style::default().fg(Color::Cyan)),
-        ]),
+        {
+            let mut spans = vec![Span::styled(
+                "Target name: ",
+                Style::default().fg(super::FG_MUTED),
+            )];
+            spans.extend(render_text_input(target_input, super::ACCENT_CYAN));
+            Line::from(spans)
+        },
         Line::from(""),
         Line::from(Span::styled(
             "Timestamp suffixes are stripped automatically by default.",
@@ -437,7 +457,7 @@ fn render_confirm_delete_workspace(f: &mut Frame, scope: crate::models::Scope, n
     f.render_widget(Paragraph::new(lines), inner);
 }
 
-fn render_new_file(f: &mut Frame, input: &str) {
+fn render_new_file(f: &mut Frame, input: &TextInput) {
     let area = centered_rect(55, 18, f.area());
     f.render_widget(Clear, area);
 
@@ -456,16 +476,11 @@ fn render_new_file(f: &mut Frame, input: &str) {
             Style::default().fg(Color::White),
         )),
         Line::from(""),
-        Line::from(vec![
-            Span::styled("File: ", Style::default().fg(Color::DarkGray)),
-            Span::styled(
-                input,
-                Style::default()
-                    .fg(Color::LightGreen)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::styled("█", Style::default().fg(Color::Green)),
-        ]),
+        {
+            let mut spans = vec![Span::styled("File: ", Style::default().fg(super::FG_MUTED))];
+            spans.extend(render_text_input(input, super::ACCENT_GREEN));
+            Line::from(spans)
+        },
         Line::from(""),
         Line::from(Span::styled(
             "[Enter] Create   [Esc] Cancel",
@@ -476,7 +491,7 @@ fn render_new_file(f: &mut Frame, input: &str) {
     f.render_widget(Paragraph::new(lines), inner);
 }
 
-fn render_rename_file(f: &mut Frame, old_rel: &str, input: &str) {
+fn render_rename_file(f: &mut Frame, old_rel: &str, input: &TextInput) {
     let area = centered_rect(55, 18, f.area());
     f.render_widget(Clear, area);
 
@@ -500,16 +515,11 @@ fn render_rename_file(f: &mut Frame, old_rel: &str, input: &str) {
             ),
         ]),
         Line::from(""),
-        Line::from(vec![
-            Span::styled("New path: ", Style::default().fg(Color::DarkGray)),
-            Span::styled(
-                input,
-                Style::default()
-                    .fg(Color::Yellow)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::styled("█", Style::default().fg(Color::Yellow)),
-        ]),
+        {
+            let mut spans = vec![Span::styled("New path: ", Style::default().fg(super::FG_MUTED))];
+            spans.extend(render_text_input(input, super::ACCENT_YELLOW));
+            Line::from(spans)
+        },
         Line::from(""),
         Line::from(Span::styled(
             "[Enter] Rename   [Esc] Cancel",

@@ -14,8 +14,23 @@ use ratatui::{
     Frame,
 };
 
+// Tokyo Midnight Color Palette
+pub const BG_MAIN: Color = Color::Rgb(0x1a, 0x1b, 0x26);
+pub const BG_DARK: Color = Color::Rgb(0x16, 0x16, 0x1e);
+pub const BG_HIGHLIGHT: Color = Color::Rgb(0x28, 0x34, 0x57);
+pub const BG_ALT: Color = Color::Rgb(0x1f, 0x23, 0x35);
+pub const FG_MAIN: Color = Color::Rgb(0xc0, 0xca, 0xf5);
+pub const FG_MUTED: Color = Color::Rgb(0x56, 0x5f, 0x89);
+pub const ACCENT_BLUE: Color = Color::Rgb(0x7a, 0xa2, 0xf7);
+pub const ACCENT_CYAN: Color = Color::Rgb(0x7d, 0xcf, 0xff);
+pub const ACCENT_GREEN: Color = Color::Rgb(0x9e, 0xce, 0x6a);
+pub const ACCENT_YELLOW: Color = Color::Rgb(0xe0, 0xaf, 0x68);
+pub const ACCENT_RED: Color = Color::Rgb(0xf7, 0x76, 0x8e);
+pub const ACCENT_MAGENTA: Color = Color::Rgb(0xbb, 0x9a, 0xf7);
+
 pub fn render(f: &mut Frame, app: &App) {
     let area = f.area();
+    f.render_widget(Block::default().style(Style::default().bg(BG_MAIN)), area);
 
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -73,27 +88,27 @@ fn render_header(f: &mut Frame, app: &App, area: Rect) {
 
     let mut spans = vec![
         Span::styled(
-            " WORK ",
+            " \u{f52e} WORK ",
             Style::default()
-                .fg(Color::Black)
-                .bg(Color::Cyan)
+                .fg(BG_DARK)
+                .bg(ACCENT_BLUE)
                 .add_modifier(Modifier::BOLD),
         ),
         Span::raw(" "),
         Span::styled(
             root_badge,
             Style::default()
-                .fg(Color::Yellow)
+                .fg(ACCENT_YELLOW)
                 .add_modifier(Modifier::BOLD),
         ),
-        Span::styled(format!(" · {}", stats_text), Style::default().fg(Color::Gray)),
+        Span::styled(format!(" · {}", stats_text), Style::default().fg(FG_MAIN)),
     ];
 
     if let Some(query) = &app.search_query {
         spans.push(Span::styled(
             format!(" · [Filter: \"{}\"] (Esc to clear)", query),
             Style::default()
-                .fg(Color::LightYellow)
+                .fg(ACCENT_YELLOW)
                 .add_modifier(Modifier::BOLD),
         ));
     }
@@ -101,15 +116,16 @@ fn render_header(f: &mut Frame, app: &App, area: Rect) {
     let p = Paragraph::new(Line::from(spans)).block(
         Block::default()
             .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(Color::DarkGray)),
+            .border_type(BorderType::Plain)
+            .border_style(Style::default().fg(FG_MUTED))
+            .style(Style::default().bg(BG_DARK)),
     );
     f.render_widget(p, area);
 }
 
 fn render_footer(f: &mut Frame, app: &App, area: Rect) {
     let status_span = if let Some((msg, is_error)) = &app.status {
-        let color = if *is_error { Color::Red } else { Color::Green };
+        let color = if *is_error { ACCENT_RED } else { ACCENT_GREEN };
         Span::styled(
             format!(" ● {} ", msg),
             Style::default().fg(color).add_modifier(Modifier::BOLD),
@@ -120,11 +136,11 @@ fn render_footer(f: &mut Frame, app: &App, area: Rect) {
             Pane::Files => "Pane 2 (Files): j/k: nav | Enter: preview | n: new | r: rename | d: del | e: $EDITOR | y: yank",
             Pane::Preview => "Pane 3 (Preview): j/k/d/u: scroll | v: raw/styled | e: $EDITOR | y: yank path | Y: yank text",
         };
-        Span::styled(format!(" {} ", focus_hint), Style::default().fg(Color::DarkGray))
+        Span::styled(format!(" {} ", focus_hint), Style::default().fg(FG_MUTED))
     };
 
     let key_hints_str = "1/2/3: panes | Tab/s: scope | /: filter | ?: help | q: quit ";
-    let key_hints = Span::styled(key_hints_str, Style::default().fg(Color::DarkGray));
+    let key_hints = Span::styled(key_hints_str, Style::default().fg(FG_MUTED));
 
     let total_width = area.width as usize;
     let left_len = status_span.content.len();
