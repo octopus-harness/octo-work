@@ -88,7 +88,7 @@ fn render_header(f: &mut Frame, app: &App, area: Rect) {
 
     let mut spans = vec![
         Span::styled(
-            " \u{f34d} WORK ",
+            " \u{f52e} WORK ",
             Style::default()
                 .fg(BG_DARK)
                 .bg(ACCENT_BLUE)
