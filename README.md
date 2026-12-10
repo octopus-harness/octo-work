@@ -1,7 +1,7 @@
 # 🐙 octo-work
 
 <p align="center">
-  <strong>A blazing-fast, keyboard-driven workspace manager & 3-pane Ratatui TUI for AI agent harnesses and rapid developer task isolation.</strong>
+  <strong>A blazing-fast, keyboard-driven workspace manager & 2-pane Ratatui TUI for AI agent harnesses and rapid developer task isolation.</strong>
 </p>
 
 <p align="center">
@@ -21,17 +21,15 @@ When orchestrating autonomous AI agents or context-switching between complex eng
 
 `octo-work` solves this problem with an ultra-responsive, compiled Rust binary (`work`). It acts as a **zero-latency drop-in workspace engine** for the [Octopus AI agent harness](https://github.com/leouofa/octopus) and human developers alike.
 
-Equipped with both a deterministic **CLI interface** (ideal for agent automation and headless scripts) and a modern **3-pane terminal dashboard (TUI)** built on [Ratatui](https://github.com/ratatui-org/ratatui), `octo-work` provides seamless task isolation, collision-free archival, and instant in-terminal inspection.
+Equipped with both a deterministic **CLI interface** (ideal for agent automation and headless scripts) and a modern **2-pane terminal dashboard (TUI)** built on [Ratatui](https://github.com/ratatui-org/ratatui), `octo-work` provides seamless task isolation, collision-free archival, and instant in-terminal browsing.
 
 ```text
- ┌── Workspaces (Active: 3) ────┐┌── Files: q4-planning ──────┐┌── Preview: task.md ────────────────────┐
- │ > q4-planning           14 KB││ > task.md              2 KB││ # Q4 Strategic Initiatives              │
- │   auth0-integration     82 KB││   architecture.png   112 KB││                                         │
- │   llm-benchmark         45 KB││   agent.log            8 KB││ - [x] Benchmark prompt token latencies  │
- │                              ││                            ││ - [ ] Finalize ratatui dashboard UI     │
- │                              ││                            ││ - [ ] Write integration test suite      │
- │                              ││                            ││                                         │
- └──────────────────────────────┘└────────────────────────────┘└─────────────────────────────────────────┘
+ ┌── Workspaces (Active: 3) ────┐┌── Files: q4-planning ──────────────────┐
+ │ > q4-planning           14 KB││ > task.md                         2 KB │
+ │   auth0-integration     82 KB││   architecture.png              112 KB │
+ │   llm-benchmark         45 KB││   agent.log                       8 KB │
+ │                              ││                                        │
+ └──────────────────────────────┘└────────────────────────────────────────┘
   [Active]  Workspaces: 3 | Files: 3 | Size: 122 KB           [Tab] Scope  [/] Filter  [?] Help  [q] Quit
 ```
 
@@ -40,10 +38,9 @@ Equipped with both a deterministic **CLI interface** (ideal for agent automation
 ## ✨ Key Highlights
 
 - ⚡ **Sub-Millisecond Startup (<5ms)**: Written in 100% safe Rust with zero runtime dependencies. Executes instantly in high-frequency agent tool loops.
-- 🖥️ **3-Pane Ratatui TUI**: Modal terminal interface with live fuzzy-style search (`/`), instant Markdown rendering toggle (`v`), and seamless `$EDITOR` suspension/resumption (`e`).
+- 🖥️ **2-Pane Ratatui TUI**: Modal terminal interface with live fuzzy-style search (`/`) for browsing, renaming, archiving and deleting workspaces and files.
 - 🤖 **AI Agent Harness Drop-In**: 100% backward-compatible with legacy `work add <name>` and `work archive <name>` commands. AI agents can manage ephemeral workspaces with zero prompt or template adjustments.
 - 🔄 **Smart Collision Resolution Engine**: Automatic timestamped deduplication on archive (`-YYYYMMDD-HHMMSS`) with intelligent suffix stripping upon restore.
-- 📋 **Native OS Clipboard Integration**: Powered by `arboard`—instantly copy workspace paths, file paths, or Markdown preview contents to your system clipboard with a single keystroke.
 - 🛡️ **Git-Aware & Secure by Default**: Prevents directory traversal attacks (`..`, `/`), auto-detects Git repositories, and prompts to keep ephemeral workspaces cleanly out of version control (`.gitignore`).
 - 📊 **Machine-Readable Automation**: Full `--json` output support on `work list` for downstream agent reasoning, CI pipelines, and shell scripting.
 
@@ -147,7 +144,7 @@ work init
 # 2. Create an isolated workspace for a new feature or agent task
 work add q4-planning
 
-# 3. Launch the 3-pane interactive TUI
+# 3. Launch the 2-pane interactive TUI
 work
 
 # 4. Inspect workspaces programmatically (human-readable or JSON)
@@ -167,7 +164,7 @@ work restore q4-planning
 
 | Command | Alias | Description |
 | :--- | :--- | :--- |
-| `work` / `work tui` | — | Launch the interactive 3-pane Ratatui TUI dashboard |
+| `work` / `work tui` | — | Launch the interactive 2-pane Ratatui TUI dashboard |
 | `work init` | — | Initialize `./workspace` and `./archive` with optional `.gitignore` setup |
 | `work add [name]` | — | Create a new active workspace (prompts interactively if omitted) |
 | `work archive [name]` | — | Move workspace to `./archive` with collision timestamping |
@@ -190,7 +187,7 @@ The TUI features an intuitive, modal keymap inspired by Vim and modern terminal 
 ### 🧭 Global Navigation
 | Key | Action |
 | :---: | :--- |
-| `1` / `2` / `3` | Focus **Pane 1** (Workspaces), **Pane 2** (Files), or **Pane 3** (Preview) |
+| `1` / `2` | Focus **Pane 1** (Workspaces) or **Pane 2** (Files) |
 | `Tab` / `s` | Switch Scope between `Active` (`./workspace`) and `Archive` (`./archive`) |
 | `/` | Open live fuzzy filter input |
 | `R` | Force refresh workspace directory tree from disk |
@@ -206,28 +203,14 @@ The TUI features an intuitive, modal keymap inspired by Vim and modern terminal 
 | `A` | Quick Archive (if in `Active`) or Quick Restore (if in `Archive`) |
 | `r` / `m` | Rename selected workspace |
 | `d` / `x` | Delete workspace (prompts safety confirmation modal) |
-| `y` | Copy absolute workspace path to system clipboard |
 
 ### 📄 Pane 2: Files
 | Key | Action |
 | :---: | :--- |
 | `j` / `k` or `↑` / `↓` | Navigate files within selected workspace |
 | `h` / `←` | Return focus to Pane 1 (Workspaces) |
-| `Enter` / `l` / `→` | Move focus to Pane 3 (File Preview) |
-| `n` / `a` | Create a new file in active workspace |
 | `r` / `m` | Rename selected file |
 | `d` / `x` | Delete file with confirmation |
-| `e` / `E` | Open file in external `$EDITOR` (suspends TUI, restores on save/exit) |
-| `y` | Copy absolute file path to system clipboard |
-
-### 👁️ Pane 3: Preview
-| Key | Action |
-| :---: | :--- |
-| `j` / `k` or `d` / `u` | Scroll preview down/up (half-page / line) |
-| `v` | Toggle formatted Markdown rendering vs. Raw text view |
-| `e` / `E` | Open previewed file in external `$EDITOR` |
-| `y` | Copy file path to system clipboard |
-| `Y` | Copy entire preview contents to system clipboard |
 
 ---
 
@@ -255,7 +238,7 @@ Autonomous agents can immediately utilize `octo-work` with **zero modifications*
 | **Cold Startup Latency** | ~45ms – 85ms | **<5ms** | **10x–17x faster** |
 | **Execution Dependency** | `bash`, `sed`, `awk`, `date` | **Zero (Static Native)** | Portable, zero drift |
 | **Collision Handling** | Overwrites or fails | **Atomic Timestamping** | Zero data loss |
-| **Interactive UX** | Basic `select` menu | **3-Pane Ratatui TUI** | Real-time preview & filtering |
+| **Interactive UX** | Basic `select` menu | **2-Pane Ratatui TUI** | Real-time filtering |
 | **Path Traversal Protection** | Vulnerable to `../` | **Strict Sanitization** | Secure against malicious inputs |
 | **Automation Output** | Unstructured plain text | **Native `--json` Support** | Seamless pipeline integration |
 

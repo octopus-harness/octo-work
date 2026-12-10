@@ -1,15 +1,12 @@
 use crate::config::Config;
 use crate::models::{Scope, WorkspaceFile, WorkspaceInfo};
 use crate::workspace;
-use anyhow::Result;
 use crossterm::event::KeyCode;
-use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pane {
     Workspaces,
     Files,
-    Preview,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -258,9 +255,6 @@ pub enum Modal {
         scope: Scope,
         name: String,
     },
-    NewFile {
-        input: TextInput,
-    },
     RenameFile {
         old_rel: String,
         input: TextInput,
@@ -287,14 +281,10 @@ pub struct App {
     pub workspace_cursor: usize,
     pub files: Vec<WorkspaceFile>,
     pub file_cursor: usize,
-    pub preview_content: String,
-    pub preview_scroll: u16,
-    pub preview_raw: bool,
     pub search_query: Option<String>,
     pub modal: Option<Modal>,
     pub status: Option<(String, bool)>, // (message, is_error)
     pub should_quit: bool,
-    pub pending_editor: Option<PathBuf>,
 }
 
 impl App {
@@ -308,14 +298,10 @@ impl App {
             workspace_cursor: 0,
             files: Vec::new(),
             file_cursor: 0,
-            preview_content: String::new(),
-            preview_scroll: 0,
-            preview_raw: false,
             search_query: None,
             modal: None,
             status: None,
             should_quit: false,
-            pending_editor: None,
         };
 
         if workspace::require_dirs(&app.config).is_err() {
@@ -339,21 +325,6 @@ impl App {
         self.status = None;
     }
 
-    pub fn copy_to_clipboard(&mut self, text: &str, success_msg: &str) {
-        match arboard::Clipboard::new() {
-            Ok(mut cb) => {
-                if let Err(e) = cb.set_text(text) {
-                    self.set_status(format!("Failed to copy to clipboard: {}", e), true);
-                } else {
-                    self.set_status(success_msg, false);
-                }
-            }
-            Err(e) => {
-                self.set_status(format!("Clipboard unavailable: {}", e), true);
-            }
-        }
-    }
-
     pub fn reload_workspaces(&mut self) {
         match workspace::list_workspaces(&self.config, self.scope) {
             Ok(ws) => {
@@ -365,7 +336,6 @@ impl App {
                 self.all_workspaces.clear();
                 self.filtered_workspaces.clear();
                 self.files.clear();
-                self.preview_content.clear();
             }
         }
     }
@@ -387,7 +357,6 @@ impl App {
             self.workspace_cursor = 0;
             self.files.clear();
             self.file_cursor = 0;
-            self.preview_content.clear();
         } else {
             if self.workspace_cursor >= self.filtered_workspaces.len() {
                 self.workspace_cursor = self.filtered_workspaces.len().saturating_sub(1);
@@ -412,44 +381,16 @@ impl App {
                     if self.file_cursor >= self.files.len() {
                         self.file_cursor = self.files.len().saturating_sub(1);
                     }
-                    self.reload_preview();
                 }
                 Err(e) => {
                     self.set_status(format!("Failed to list files: {}", e), true);
                     self.files.clear();
                     self.file_cursor = 0;
-                    self.preview_content.clear();
                 }
             }
         } else {
             self.files.clear();
             self.file_cursor = 0;
-            self.preview_content.clear();
-        }
-    }
-
-    pub fn reload_preview(&mut self) {
-        self.preview_scroll = 0;
-        if let Some(file) = self.selected_file() {
-            if file.is_dir {
-                self.preview_content = format!("Directory: {}\n", file.rel_path);
-            } else {
-                match workspace::read_file_preview(&file.full_path, 64 * 1024) {
-                    Ok(text) => self.preview_content = text,
-                    Err(e) => self.preview_content = format!("Error reading preview: {}", e),
-                }
-            }
-        } else if let Some(ws) = self.selected_workspace() {
-            self.preview_content = format!(
-                "Workspace: {}\nPath: {}\nScope: {}\nFiles: {}\nSize: {}\n\n(No file selected)",
-                ws.name,
-                ws.path.display(),
-                ws.scope,
-                ws.file_count,
-                crate::format::format_bytes(ws.total_bytes)
-            );
-        } else {
-            self.preview_content = "No workspace selected.".to_string();
         }
     }
 
@@ -510,10 +451,6 @@ impl App {
                 self.focused_pane = Pane::Files;
                 return;
             }
-            KeyCode::Char('3') => {
-                self.focused_pane = Pane::Preview;
-                return;
-            }
             KeyCode::Tab => {
                 // In workspaces pane, Tab toggles scope; in other panes, cycles panes
                 if self.focused_pane == Pane::Workspaces {
@@ -521,8 +458,7 @@ impl App {
                 } else {
                     self.focused_pane = match self.focused_pane {
                         Pane::Workspaces => Pane::Files,
-                        Pane::Files => Pane::Preview,
-                        Pane::Preview => Pane::Workspaces,
+                        Pane::Files => Pane::Workspaces,
                     };
                 }
                 return;
@@ -543,7 +479,6 @@ impl App {
         match self.focused_pane {
             Pane::Workspaces => self.handle_workspaces_key(key),
             Pane::Files => self.handle_files_key(key),
-            Pane::Preview => self.handle_preview_key(key),
         }
     }
 
@@ -620,12 +555,6 @@ impl App {
                     });
                 }
             }
-            KeyCode::Char('y') => {
-                if let Some(ws) = self.selected_workspace() {
-                    let p = ws.path.display().to_string();
-                    self.copy_to_clipboard(&p, "Copied workspace path to clipboard.");
-                }
-            }
             KeyCode::Char('o') => {
                 if let Some(ws) = self.selected_workspace() {
                     let path = ws.path.clone();
@@ -654,39 +583,25 @@ impl App {
             KeyCode::Char('j') | KeyCode::Down => {
                 if !self.files.is_empty() && self.file_cursor + 1 < self.files.len() {
                     self.file_cursor += 1;
-                    self.reload_preview();
                 }
             }
             KeyCode::Char('k') | KeyCode::Up => {
                 if self.file_cursor > 0 {
                     self.file_cursor -= 1;
-                    self.reload_preview();
                 }
             }
             KeyCode::Char('g') | KeyCode::Home => {
                 if !self.files.is_empty() {
                     self.file_cursor = 0;
-                    self.reload_preview();
                 }
             }
             KeyCode::Char('G') | KeyCode::End => {
                 if !self.files.is_empty() {
                     self.file_cursor = self.files.len().saturating_sub(1);
-                    self.reload_preview();
                 }
             }
             KeyCode::Char('h') | KeyCode::Left => {
                 self.focused_pane = Pane::Workspaces;
-            }
-            KeyCode::Enter | KeyCode::Char('l') | KeyCode::Right => {
-                self.focused_pane = Pane::Preview;
-            }
-            KeyCode::Char('n') | KeyCode::Char('a') => {
-                if self.selected_workspace().is_some() {
-                    self.modal = Some(Modal::NewFile {
-                        input: TextInput::new(""),
-                    });
-                }
             }
             KeyCode::Char('r') | KeyCode::Char('m') => {
                 if let Some(file) = self.selected_file() {
@@ -702,68 +617,6 @@ impl App {
                         rel_path: file.rel_path.clone(),
                     });
                 }
-            }
-            KeyCode::Char('e') | KeyCode::Char('E') => {
-                if let Some(file) = self.selected_file() {
-                    if !file.is_dir {
-                        self.pending_editor = Some(file.full_path.clone());
-                    }
-                }
-            }
-            KeyCode::Char('y') => {
-                if let Some(file) = self.selected_file() {
-                    let p = file.full_path.display().to_string();
-                    self.copy_to_clipboard(&p, "Copied file path to clipboard.");
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn handle_preview_key(&mut self, key: KeyCode) {
-        match key {
-            KeyCode::Char('j') | KeyCode::Down => {
-                self.preview_scroll = self.preview_scroll.saturating_add(1);
-            }
-            KeyCode::Char('k') | KeyCode::Up => {
-                self.preview_scroll = self.preview_scroll.saturating_sub(1);
-            }
-            KeyCode::Char('d') | KeyCode::PageDown => {
-                self.preview_scroll = self.preview_scroll.saturating_add(15);
-            }
-            KeyCode::Char('u') | KeyCode::PageUp => {
-                self.preview_scroll = self.preview_scroll.saturating_sub(15);
-            }
-            KeyCode::Char('g') | KeyCode::Home => {
-                self.preview_scroll = 0;
-            }
-            KeyCode::Char('G') | KeyCode::End => {
-                self.preview_scroll = 1000;
-            }
-            KeyCode::Char('h') | KeyCode::Left => {
-                self.focused_pane = Pane::Files;
-            }
-            KeyCode::Char('v') => {
-                self.preview_raw = !self.preview_raw;
-            }
-            KeyCode::Char('e') | KeyCode::Char('E') => {
-                if let Some(file) = self.selected_file() {
-                    if !file.is_dir {
-                        self.pending_editor = Some(file.full_path.clone());
-                    }
-                }
-            }
-            KeyCode::Char('y') => {
-                if let Some(file) = self.selected_file() {
-                    let p = file.full_path.display().to_string();
-                    self.copy_to_clipboard(&p, "Copied file path to clipboard.");
-                }
-            }
-            KeyCode::Char('Y') if !self.preview_content.is_empty() => {
-                self.copy_to_clipboard(
-                    &self.preview_content.clone(),
-                    "Copied preview content to clipboard.",
-                );
             }
             _ => {}
         }
@@ -998,33 +851,6 @@ impl App {
                     self.modal = Some(Modal::ConfirmDeleteWorkspace { scope, name });
                 }
             },
-            Modal::NewFile { mut input } => match key {
-                KeyCode::Enter => {
-                    let trimmed = input.value.trim();
-                    if let Some(ws) = self.selected_workspace() {
-                        match workspace::create_workspace_file(&ws.path, trimmed, "") {
-                            Ok(path) => {
-                                self.set_status(format!("Created {}", path.display()), false);
-                                self.reload_files();
-                                if let Some(idx) =
-                                    self.files.iter().position(|f| f.rel_path == trimmed)
-                                {
-                                    self.file_cursor = idx;
-                                    self.reload_preview();
-                                }
-                            }
-                            Err(e) => {
-                                self.set_status(format!("Error: {}", e), true);
-                            }
-                        }
-                    }
-                }
-                _ => {
-                    if !input.handle_key(key) {
-                        self.modal = Some(Modal::NewFile { input });
-                    }
-                }
-            },
             Modal::RenameFile {
                 old_rel,
                 mut input,
@@ -1040,7 +866,6 @@ impl App {
                                     self.files.iter().position(|f| f.rel_path == trimmed)
                                 {
                                     self.file_cursor = idx;
-                                    self.reload_preview();
                                 }
                             }
                             Err(e) => {
@@ -1077,11 +902,6 @@ impl App {
         }
     }
 
-    pub fn complete_external_editor(&mut self) -> Result<()> {
-        self.pending_editor = None;
-        self.reload_files();
-        Ok(())
-    }
 }
 
 #[cfg(test)]

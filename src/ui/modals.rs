@@ -70,7 +70,6 @@ pub fn render(f: &mut Frame, app: &App) {
         Modal::ConfirmDeleteWorkspace { scope, name } => {
             render_confirm_delete_workspace(f, *scope, name)
         }
-        Modal::NewFile { input } => render_new_file(f, input),
         Modal::RenameFile { old_rel, input } => render_rename_file(f, old_rel, input),
         Modal::ConfirmDeleteFile { rel_path } => render_confirm_delete_file(f, rel_path),
     }
@@ -457,40 +456,6 @@ fn render_confirm_delete_workspace(f: &mut Frame, scope: crate::models::Scope, n
     f.render_widget(Paragraph::new(lines), inner);
 }
 
-fn render_new_file(f: &mut Frame, input: &TextInput) {
-    let area = centered_rect(55, 18, f.area());
-    f.render_widget(Clear, area);
-
-    let block = Block::default()
-        .title(" New File in Workspace ")
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(Color::Green));
-
-    let inner = block.inner(area);
-    f.render_widget(block, area);
-
-    let lines = vec![
-        Line::from(Span::styled(
-            "Enter relative file name (e.g. prompt.md, notes.txt):",
-            Style::default().fg(Color::White),
-        )),
-        Line::from(""),
-        {
-            let mut spans = vec![Span::styled("File: ", Style::default().fg(super::FG_MUTED))];
-            spans.extend(render_text_input(input, super::ACCENT_GREEN));
-            Line::from(spans)
-        },
-        Line::from(""),
-        Line::from(Span::styled(
-            "[Enter] Create   [Esc] Cancel",
-            Style::default().fg(Color::DarkGray),
-        )),
-    ];
-
-    f.render_widget(Paragraph::new(lines), inner);
-}
-
 fn render_rename_file(f: &mut Frame, old_rel: &str, input: &TextInput) {
     let area = centered_rect(55, 18, f.area());
     f.render_widget(Clear, area);
@@ -596,7 +561,7 @@ fn render_help(f: &mut Frame) {
                 .fg(Color::Yellow)
                 .add_modifier(Modifier::BOLD),
         )),
-        Line::from("  1 / 2 / 3      Switch focus between Panes (Workspaces, Files, Preview)"),
+        Line::from("  1 / 2          Switch focus between Panes (Workspaces, Files)"),
         Line::from("  Tab / s        Toggle Scope (Active <-> Archive)"),
         Line::from("  /              Filter / Search workspaces by name"),
         Line::from("  R              Refresh workspace and file listings"),
@@ -615,7 +580,6 @@ fn render_help(f: &mut Frame) {
         Line::from("  A              Archive (if Active) or Restore (if Archive)"),
         Line::from("  r / m          Rename workspace"),
         Line::from("  d / x          Delete workspace (with confirmation)"),
-        Line::from("  y              Yank workspace path to clipboard"),
         Line::from(""),
         Line::from(Span::styled(
             "Pane 2: Files",
@@ -625,23 +589,8 @@ fn render_help(f: &mut Frame) {
         )),
         Line::from("  j / k / ↑ / ↓  Navigate files"),
         Line::from("  h / ←          Return to Workspaces pane"),
-        Line::from("  Enter / l / →  Focus Preview pane"),
-        Line::from("  n / a          Create new file"),
         Line::from("  r / m          Rename file"),
         Line::from("  d / x          Delete file"),
-        Line::from("  e / E          Edit file in $EDITOR"),
-        Line::from("  y              Yank file path to clipboard"),
-        Line::from(""),
-        Line::from(Span::styled(
-            "Pane 3: Preview",
-            Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD),
-        )),
-        Line::from("  j / k / d / u  Scroll preview down/up"),
-        Line::from("  v              Toggle Raw vs Styled Markdown preview"),
-        Line::from("  e / E          Edit file in $EDITOR"),
-        Line::from("  y / Y          Yank file path (y) or content (Y)"),
         Line::from(""),
         Line::from(Span::styled(
             "Press [Esc], [Enter], or [?] to close",

@@ -34,16 +34,11 @@ fn test_app_init_and_workspace_lifecycle() {
     assert_eq!(app.selected_workspace().unwrap().name, "feature-xyz");
     assert_eq!(app.scope, Scope::Active);
 
-    // Create a file in workspace
+    // Create a file in workspace (directly; no TUI creation)
+    let ws_path = app.selected_workspace().unwrap().path.clone();
+    octo_work::workspace::create_workspace_file(&ws_path, "prompt.md", "").unwrap();
+    app.reload_files();
     app.focused_pane = Pane::Files;
-    app.handle_key(KeyCode::Char('n'));
-    assert!(matches!(app.modal, Some(Modal::NewFile { .. })));
-
-    for c in "prompt.md".chars() {
-        app.handle_key(KeyCode::Char(c));
-    }
-    app.handle_key(KeyCode::Enter);
-
     assert_eq!(app.files.len(), 1);
     assert_eq!(app.selected_file().unwrap().rel_path, "prompt.md");
 

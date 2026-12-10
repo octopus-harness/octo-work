@@ -7,7 +7,6 @@ use crossterm::{
 use ratatui::{backend::CrosstermBackend, Terminal};
 use std::io;
 use std::panic;
-use std::process::Command;
 use std::time::Duration;
 
 use crate::app::App;
@@ -69,30 +68,6 @@ fn run_app_loop(
     app: &mut App,
 ) -> anyhow::Result<()> {
     loop {
-        if let Some(path) = &app.pending_editor {
-            let path_clone = path.clone();
-
-            disable_raw_mode()?;
-            execute!(
-                terminal.backend_mut(),
-                LeaveAlternateScreen,
-                DisableMouseCapture
-            )?;
-            terminal.show_cursor()?;
-
-            let editor = std::env::var("EDITOR")
-                .or_else(|_| std::env::var("VISUAL"))
-                .unwrap_or_else(|_| "nano".to_string());
-
-            let _ = Command::new(editor).arg(&path_clone).status();
-
-            enable_raw_mode()?;
-            execute!(io::stdout(), EnterAlternateScreen, EnableMouseCapture)?;
-            terminal.clear()?;
-
-            app.complete_external_editor()?;
-        }
-
         terminal.draw(|f| ui::render(f, app))?;
 
         if app.should_quit {

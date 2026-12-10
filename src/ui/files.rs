@@ -64,7 +64,6 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
                     .fg(Color::Cyan)
                     .add_modifier(Modifier::BOLD),
             ),
-            Span::styled(" ('n': new file) ", Style::default().fg(Color::DarkGray)),
         ])
     } else {
         Line::from(Span::styled(
@@ -83,7 +82,7 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
 
     if app.files.is_empty() {
         let msg = if app.selected_workspace().is_some() {
-            "Workspace is empty.\nPress 'n' to create a file."
+            "Workspace is empty."
         } else {
             "No files."
         };
